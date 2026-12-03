@@ -426,6 +426,8 @@ export function normalizeSettings(raw: unknown): Settings {
     whatsappEnabled: raw["whatsappEnabled"] === true,
     quickSaleEnabled: raw["quickSaleEnabled"] === true,
     showHeaderLogo: raw["showHeaderLogo"] !== false,
+    storeLogo: cleanLogo(raw["storeLogo"]),
+    licenseKey: cleanText(raw["licenseKey"]),
     receipt: {
       logo: cleanLogo(receipt["logo"]),
       phone: cleanText(receipt["phone"]),

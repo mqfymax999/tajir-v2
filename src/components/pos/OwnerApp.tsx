@@ -61,6 +61,7 @@ const REFRESH_MS = 30_000;
 const PERIODS: OwnerPeriod[] = ["today", "yesterday", "month"];
 const OWNER_STORE_NAME_KEY = "pos-owner-store-name-v1";
 const OWNER_THEME_KEY = "pos-owner-theme-v1";
+const OWNER_LOGO_KEY = "pos-owner-logo-v1";
 type OwnerTab = "sales" | "control" | "audit" | "settings";
 
 function readCachedStoreName(): string {
@@ -96,6 +97,24 @@ function readOwnerTheme(): ThemeColors {
 function writeOwnerTheme(colors: ThemeColors): void {
   try {
     localStorage.setItem(OWNER_THEME_KEY, JSON.stringify(colors));
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+function readOwnerLogo(): string | null {
+  try {
+    const raw = localStorage.getItem(OWNER_LOGO_KEY);
+    return raw && raw.startsWith("data:image/") ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeOwnerLogo(logo: string | null): void {
+  try {
+    if (logo) localStorage.setItem(OWNER_LOGO_KEY, logo);
+    else localStorage.removeItem(OWNER_LOGO_KEY);
   } catch {
     // Ignore storage errors.
   }
@@ -198,10 +217,12 @@ export function OwnerApp() {
     background: null,
     text: null,
   });
+  const [ownerLogo, setOwnerLogo] = useState<string | null>(null);
 
   useEffect(() => {
     setCachedName(readCachedStoreName());
     setOwnerColors(readOwnerTheme());
+    setOwnerLogo(readOwnerLogo());
   }, []);
 
   useOwnerIdentity(initial?.state.settings.storeName || cachedName);
@@ -248,6 +269,11 @@ export function OwnerApp() {
       onOwnerColorsChange={(next) => {
         setOwnerColors(next);
         writeOwnerTheme(next);
+      }}
+      ownerLogo={ownerLogo}
+      onOwnerLogoChange={(next) => {
+        setOwnerLogo(next);
+        writeOwnerLogo(next);
       }}
       onStoreNameChange={(name) => {
         setCachedName(name);
@@ -427,6 +453,8 @@ function OwnerDashboard({
   cachedName,
   ownerColors,
   onOwnerColorsChange,
+  ownerLogo,
+  onOwnerLogoChange,
   onStoreNameChange,
   onSessionChange,
   onLogout,
@@ -436,6 +464,8 @@ function OwnerDashboard({
   cachedName: string;
   ownerColors: ThemeColors;
   onOwnerColorsChange: (colors: ThemeColors) => void;
+  ownerLogo: string | null;
+  onOwnerLogoChange: (logo: string | null) => void;
   onStoreNameChange: (name: string) => void;
   onSessionChange: (session: OwnerSession) => void;
   onLogout: (message?: string) => void;
@@ -644,6 +674,42 @@ function OwnerDashboard({
     toast.success("تم تفعيل الدخول بالبصمة / التعرف على الوجه");
   }
 
+  async function handleOwnerLogoFile(file: File | undefined) {
+    if (!file) return;
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 5_000_000) {
+      toast.error("اختر صورة PNG أو JPEG أو WebP بحجم لا يتجاوز 5 ميجابايت");
+      return;
+    }
+    try {
+      const source = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error("read failed"));
+        reader.readAsDataURL(file);
+      });
+      const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const element = new Image();
+        element.onload = () => resolve(element);
+        element.onerror = () => reject(new Error("image failed"));
+        element.src = source;
+      });
+      const scale = Math.min(1, 256 / image.naturalWidth, 256 / image.naturalHeight);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("canvas failed");
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      onOwnerLogoChange(canvas.toDataURL("image/png"));
+      toast.success("تم حفظ الشعار المخصص على هذا الهاتف");
+    } catch {
+      toast.error("تعذر قراءة صورة الشعار");
+    }
+  }
+
+  const syncedStoreLogo = settings.storeLogo || settings.receipt.logo;
+  const headerLogo = ownerLogo || syncedStoreLogo;
+
   const navItems: { id: OwnerTab; label: string; icon: typeof BarChart3 }[] = [
     { id: "sales", label: "المبيعات", icon: BarChart3 },
     { id: "control", label: "التحكم عن بعد", icon: Sliders },
@@ -656,9 +722,9 @@ function OwnerDashboard({
       <header className="sticky top-0 z-40 bg-primary text-primary-foreground shadow-md">
         <div className="mx-auto grid max-w-3xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3">
           <div className="flex min-w-0 items-center gap-3">
-            {settings.receipt.logo ? (
+            {headerLogo ? (
               <img
-                src={settings.receipt.logo}
+                src={headerLogo}
                 alt={settings.storeName}
                 className="size-10 shrink-0 rounded-full object-cover ring-2 ring-primary-foreground/20"
               />
@@ -923,9 +989,9 @@ function OwnerDashboard({
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="flex items-center gap-3">
-                  {settings.receipt.logo ? (
+                  {syncedStoreLogo ? (
                     <img
-                      src={settings.receipt.logo}
+                      src={syncedStoreLogo}
                       alt={settings.storeName}
                       className="size-12 shrink-0 rounded-full border object-cover"
                     />
@@ -951,6 +1017,53 @@ function OwnerDashboard({
                 >
                   {refreshing ? "جارٍ التحديث…" : "تحديث الآن"}
                 </Button>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg">
+                  <h2>شعار تطبيق المالك</h2>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <p className="text-xs text-muted-foreground">
+                  يعرض التطبيق شعار المتجر تلقائياً، ويمكنك رفع شعار مخصص لهذا الهاتف فقط.
+                </p>
+                <div className="flex flex-wrap items-center gap-3">
+                  {headerLogo ? (
+                    <img
+                      src={headerLogo}
+                      alt="شعار تطبيق المالك"
+                      className="size-12 shrink-0 rounded-full border object-cover"
+                    />
+                  ) : (
+                    <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-secondary text-primary">
+                      <ShieldCheck className="size-6" aria-hidden />
+                    </span>
+                  )}
+                  <Input
+                    id="owner-custom-logo"
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    className="max-w-xs"
+                    onChange={(event) => void handleOwnerLogoFile(event.target.files?.[0])}
+                  />
+                </div>
+                {ownerLogo && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="w-full"
+                    onClick={() => {
+                      onOwnerLogoChange(null);
+                      toast.success("تمت استعادة شعار المتجر الافتراضي");
+                    }}
+                  >
+                    إزالة الشعار المخصص واستخدام شعار المتجر
+                  </Button>
+                )}
               </CardContent>
             </Card>
 
@@ -1029,6 +1142,7 @@ function OwnerDashboard({
                 <InstallAppButton />
                 <OwnerLicenseSecurityDialog
                   session={session}
+                  remoteLicenseKey={settings.licenseKey}
                   onSessionChange={onSessionChange}
                   onSnapshotUpdate={accept}
                 />

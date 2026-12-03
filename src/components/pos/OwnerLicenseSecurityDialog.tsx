@@ -35,10 +35,12 @@ import {
 
 export function OwnerLicenseSecurityDialog({
   session,
+  remoteLicenseKey,
   onSessionChange,
   onSnapshotUpdate,
 }: {
   session: OwnerSession;
+  remoteLicenseKey?: string;
   onSessionChange: (next: OwnerSession) => void;
   onSnapshotUpdate: (snapshot: OwnerSnapshot) => void;
 }) {
@@ -54,7 +56,7 @@ export function OwnerLicenseSecurityDialog({
   const [savingPin, setSavingPin] = useState(false);
   const [deactivating, setDeactivating] = useState(false);
 
-  const licenseKey = getLicenseSnapshot().licenseKey;
+  const licenseKey = remoteLicenseKey?.trim() || getLicenseSnapshot().licenseKey;
 
   function handleOpenChange(next: boolean) {
     setOpen(next);

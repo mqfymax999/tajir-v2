@@ -23,6 +23,8 @@ export const DEFAULT_SETTINGS: Settings = {
   whatsappEnabled: false,
   quickSaleEnabled: false,
   showHeaderLogo: true,
+  storeLogo: null,
+  licenseKey: "",
   receipt: {
     logo: null,
     phone: "",

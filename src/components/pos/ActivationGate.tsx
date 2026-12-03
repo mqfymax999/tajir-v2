@@ -15,7 +15,10 @@ import {
   subscribeLicense,
   verifyLicense,
 } from "@/lib/pos/license";
+import { EMPTY_STATE } from "@/lib/pos/logic";
 import { readOwnerSession, setOwnerMode } from "@/lib/pos/owner-session";
+import { decodeRemote, settingsPayload } from "@/lib/pos/remote";
+import { fetchRemoteRaw, postRemoteTo } from "@/lib/pos/sync";
 
 export function ActivationGate({ children }: { children: ReactNode }) {
   const license = useSyncExternalStore(
@@ -50,6 +53,30 @@ export function ActivationGate({ children }: { children: ReactNode }) {
     setError("");
     setLoading(true);
     const result = await activateLicense(licenseKey, storeUrl);
+    if (result.ok) {
+      const cleanKey = licenseKey.trim();
+      const cleanUrl = storeUrl.trim();
+      void (async () => {
+        try {
+          let state = EMPTY_STATE;
+          try {
+            state = decodeRemote(await fetchRemoteRaw(cleanUrl), EMPTY_STATE);
+          } catch {
+            // If initial read fails, still persist License_Key with default settings.
+          }
+          await postRemoteTo(
+            cleanUrl,
+            settingsPayload(
+              { ...state.settings, licenseKey: cleanKey },
+              state.exchangeRate,
+              state.control,
+            ),
+          );
+        } catch (err) {
+          console.error("Could not save License_Key to Settings sheet", err);
+        }
+      })();
+    }
     setLoading(false);
     if (!result.ok) setError(result.error);
   }

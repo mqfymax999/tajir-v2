@@ -137,11 +137,11 @@ export function SettingsDialog() {
     resetActivation("تمت إعادة ضبط التفعيل. أدخل كود التفعيل للمتابعة.");
   }
 
-  async function handleLogo(file: File | undefined) {
-    if (!file) return;
+  async function resizeLogo(file: File | undefined): Promise<string | null> {
+    if (!file) return null;
     if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 5_000_000) {
       toast.error("اختر صورة PNG أو JPEG أو WebP بحجم لا يتجاوز 5 ميجابايت");
-      return;
+      return null;
     }
     try {
       const source = await new Promise<string>((resolve, reject) => {
@@ -163,12 +163,25 @@ export function SettingsDialog() {
       const context = canvas.getContext("2d");
       if (!context) throw new Error("canvas failed");
       context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      const logo = canvas.toDataURL("image/png");
-      setDraft((current) => ({ ...current, receipt: { ...current.receipt, logo } }));
-      toast.success("تم تجهيز الشعار للمعاينة؛ اضغط حفظ لتثبيته");
+      return canvas.toDataURL("image/png");
     } catch {
       toast.error("تعذر قراءة صورة الشعار");
+      return null;
     }
+  }
+
+  async function handleStoreLogo(file: File | undefined) {
+    const logo = await resizeLogo(file);
+    if (!logo) return;
+    setDraft((current) => ({ ...current, storeLogo: logo }));
+    toast.success("تم تجهيز شعار المتجر؛ اضغط حفظ لتثبيته");
+  }
+
+  async function handleLogo(file: File | undefined) {
+    const logo = await resizeLogo(file);
+    if (!logo) return;
+    setDraft((current) => ({ ...current, receipt: { ...current.receipt, logo } }));
+    toast.success("تم تجهيز الشعار للمعاينة؛ اضغط حفظ لتثبيته");
   }
 
   function handleSubmit(event: FormEvent) {
@@ -216,6 +229,46 @@ export function SettingsDialog() {
             <p className="text-xs text-muted-foreground">
               يظهر في الشريط العلوي، وعلى ملصق الباركود، وفي فاتورة البيع.
             </p>
+            <div className="space-y-3 border-t pt-3">
+              <div className="space-y-2">
+                <Label htmlFor="store-logo">شعار المتجر (Logo)</Label>
+                <div className="flex flex-wrap items-center gap-3">
+                  {draft.storeLogo && (
+                    <img
+                      src={draft.storeLogo}
+                      alt="معاينة شعار المتجر"
+                      className="size-12 shrink-0 rounded-full border object-cover"
+                    />
+                  )}
+                  <Input
+                    id="store-logo"
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    className="max-w-xs"
+                    onChange={(event) => void handleStoreLogo(event.target.files?.[0])}
+                  />
+                  {draft.storeLogo && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => update({ storeLogo: null })}
+                    >
+                      حذف الشعار
+                    </Button>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center justify-between gap-3 rounded-md bg-secondary/50 p-3">
+                <Label htmlFor="show-header-logo">إظهار الشعار بجانب اسم المتجر في الشريط العلوي</Label>
+                <Switch
+                  id="show-header-logo"
+                  dir="ltr"
+                  checked={draft.showHeaderLogo}
+                  onCheckedChange={(checked) => update({ showHeaderLogo: checked })}
+                />
+              </div>
+            </div>
           </Section>
 
           <Section title="الألوان">
@@ -413,15 +466,6 @@ export function SettingsDialog() {
                       </Button>
                     </div>
                   )}
-                  <div className="flex items-center justify-between gap-3 rounded-md bg-secondary/50 p-3">
-                    <Label htmlFor="show-header-logo">إظهار شعار المتجر في الشريط العلوي</Label>
-                    <Switch
-                      id="show-header-logo"
-                      dir="ltr"
-                      checked={draft.showHeaderLogo}
-                      onCheckedChange={(checked) => update({ showHeaderLogo: checked })}
-                    />
-                  </div>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-2">

@@ -34,6 +34,10 @@ export type Settings = {
   whatsappEnabled: boolean;
   quickSaleEnabled: boolean;
   showHeaderLogo: boolean;
+  /** Circular store logo synced via Store_Logo column; null when none. */
+  storeLogo: string | null;
+  /** Activation license key synced via License_Key column for the owner screen. */
+  licenseKey: string;
   receipt: ReceiptSettings;
   /** 4 to 8 digits the owner enters on the remote monitoring screen. */
   ownerPin: string;

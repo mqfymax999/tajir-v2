@@ -226,9 +226,9 @@ function StoreApplication({ queryClient }: { queryClient: QueryClient }) {
           <header className="sticky top-0 z-40 bg-primary text-primary-foreground shadow-md">
             <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
               <div className="flex min-w-0 items-center gap-3">
-                {settings.showHeaderLogo && settings.receipt.logo ? (
+                {settings.showHeaderLogo && (settings.storeLogo || settings.receipt.logo) ? (
                   <img
-                    src={settings.receipt.logo}
+                    src={settings.storeLogo || settings.receipt.logo || ""}
                     alt={storeName}
                     className="size-10 shrink-0 rounded-full object-cover ring-2 ring-primary-foreground/20"
                   />

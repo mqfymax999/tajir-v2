@@ -88,6 +88,8 @@ function canonicalSettings(raw: Record<string, unknown>): Record<string, unknown
       "whatsappEnabled",
       "quickSaleEnabled",
       "showHeaderLogo",
+      "storeLogo",
+      "licenseKey",
       "receiptLogo",
       "storePhone",
       "storeAddress",
@@ -133,6 +135,10 @@ export function settingsPayload(
       whatsappEnabled: settings.whatsappEnabled,
       quickSaleEnabled: settings.quickSaleEnabled,
       showHeaderLogo: settings.showHeaderLogo,
+      storeLogo: settings.storeLogo,
+      Store_Logo: settings.storeLogo,
+      licenseKey: settings.licenseKey,
+      License_Key: settings.licenseKey,
       receiptLogo: settings.receipt.logo,
       storePhone: settings.receipt.phone,
       storeAddress: settings.receipt.address,
@@ -299,6 +305,11 @@ export function decodeRemote(raw: unknown, backup: PosState): PosState {
           row["showHeaderLogo"] === undefined
             ? settings.showHeaderLogo
             : row["showHeaderLogo"] !== false && String(row["showHeaderLogo"]).toLowerCase() !== "false",
+        storeLogo: row["storeLogo"] ?? settings.storeLogo,
+        licenseKey:
+          typeof row["licenseKey"] === "string" && row["licenseKey"].trim()
+            ? row["licenseKey"].trim()
+            : settings.licenseKey,
         receipt: {
           logo: row["receiptLogo"] ?? settings.receipt.logo,
           phone: row["storePhone"] ?? settings.receipt.phone,
