@@ -71,7 +71,7 @@ export function ActivationGate({ children }: { children: ReactNode }) {
           </span>
           <div className="space-y-2">
             <CardTitle className="text-2xl font-extrabold">
-              <h1>تفعيل نظام الكاشير</h1>
+              <h1>تفعيل النظام</h1>
             </CardTitle>
             <p className="text-sm leading-6 text-muted-foreground">
               أدخل بيانات الترخيص ورابط قاعدة بيانات المتجر لبدء الاستخدام.

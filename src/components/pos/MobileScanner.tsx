@@ -39,12 +39,12 @@ export function MobileScannerDialog({
             setOpen(true);
           }}
         >
-          ربط موبايل كسكانر
+          ربط الموبايل كماسح
         </Button>
         <DialogContent className="sm:max-w-md">
           <DialogHeader className="text-center sm:text-center">
-            <DialogTitle>ربط موبايل كسكانر</DialogTitle>
-            <DialogDescription>ربط كاميرا الهاتف بالكاشير</DialogDescription>
+            <DialogTitle>ربط الموبايل كماسح</DialogTitle>
+            <DialogDescription>ربط كاميرا الهاتف بشاشة البيع</DialogDescription>
           </DialogHeader>
           {link && (
             <div className="mx-auto rounded-lg border bg-card p-4" dir="ltr">

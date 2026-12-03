@@ -33,6 +33,7 @@ export type Settings = {
   scannerEnabled: boolean;
   whatsappEnabled: boolean;
   quickSaleEnabled: boolean;
+  showHeaderLogo: boolean;
   receipt: ReceiptSettings;
   /** 4 to 8 digits the owner enters on the remote monitoring screen. */
   ownerPin: string;

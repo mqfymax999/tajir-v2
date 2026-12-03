@@ -1,16 +1,26 @@
 // Remote owner screen: monitors the store's sheet and sends rate, message and lock commands.
 // It never touches the cashier's local data on this device.
-import { Fingerprint, LoaderCircle, LockKeyhole } from "lucide-react";
+import {
+  BarChart3,
+  ClipboardList,
+  Fingerprint,
+  LoaderCircle,
+  LockKeyhole,
+  Settings as SettingsIcon,
+  ShieldCheck,
+  Sliders,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { InstallAppButton } from "@/components/pos/InstallAppButton";
+import { OwnerLicenseSecurityDialog } from "@/components/pos/OwnerLicenseSecurityDialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { formatDateTime, formatMoney } from "@/lib/pos/config";
+import { DEFAULT_COLORS, PAYMENT_LABELS, formatDateTime, formatMoney } from "@/lib/pos/config";
 import { APPS_SCRIPT_URL } from "@/lib/pos/endpoints";
 import {
   EMPTY_STATE,
@@ -43,11 +53,123 @@ import {
 } from "@/lib/pos/owner-session";
 import { dayRange, salesReportText, whatsappTextUrl } from "@/lib/pos/report";
 import { playSaleChime } from "@/lib/pos/sound";
-import type { OwnerControl, PosState } from "@/lib/pos/types";
+import { THEME_VARIABLES, themeVariables } from "@/lib/pos/theme";
+import type { OwnerControl, PosState, ThemeColors } from "@/lib/pos/types";
 import { cn } from "@/lib/utils";
 
 const REFRESH_MS = 30_000;
 const PERIODS: OwnerPeriod[] = ["today", "yesterday", "month"];
+const OWNER_STORE_NAME_KEY = "pos-owner-store-name-v1";
+const OWNER_THEME_KEY = "pos-owner-theme-v1";
+type OwnerTab = "sales" | "control" | "audit" | "settings";
+
+function readCachedStoreName(): string {
+  try {
+    return localStorage.getItem(OWNER_STORE_NAME_KEY)?.trim() ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function writeCachedStoreName(name: string): void {
+  try {
+    if (name.trim()) localStorage.setItem(OWNER_STORE_NAME_KEY, name.trim());
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+function readOwnerTheme(): ThemeColors {
+  try {
+    const raw = JSON.parse(localStorage.getItem(OWNER_THEME_KEY) ?? "null") as Partial<ThemeColors> | null;
+    if (!raw || typeof raw !== "object") return { primary: null, background: null, text: null };
+    return {
+      primary: typeof raw.primary === "string" ? raw.primary : null,
+      background: typeof raw.background === "string" ? raw.background : null,
+      text: typeof raw.text === "string" ? raw.text : null,
+    };
+  } catch {
+    return { primary: null, background: null, text: null };
+  }
+}
+
+function writeOwnerTheme(colors: ThemeColors): void {
+  try {
+    localStorage.setItem(OWNER_THEME_KEY, JSON.stringify(colors));
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+function useOwnerIdentity(storeName: string) {
+  useEffect(() => {
+    const appTitle = storeName ? `إدارة - ${storeName}` : "إدارة المتجر";
+    document.title = appTitle;
+
+    const iconHref = `${window.location.origin}/owner-icon.svg`;
+    const iconEl = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    const appleIconEl = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
+    const manifestEl = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+    const prevIcon = iconEl?.href;
+    const prevApple = appleIconEl?.href;
+    const prevManifest = manifestEl?.href;
+
+    if (iconEl) iconEl.href = iconHref;
+    if (appleIconEl) appleIconEl.href = iconHref;
+
+    const manifest = {
+      id: "/?mode=owner",
+      name: appTitle,
+      short_name: appTitle,
+      description: "تطبيق إدارة المتجر والمتابعة عن بعد.",
+      lang: "ar",
+      dir: "rtl",
+      start_url: "/?mode=owner",
+      scope: "/",
+      display: "standalone",
+      theme_color: "#1e3160",
+      background_color: "#f7f9fc",
+      icons: [{ src: iconHref, sizes: "any", type: "image/svg+xml", purpose: "any" }],
+    };
+    const blobUrl = URL.createObjectURL(
+      new Blob([JSON.stringify(manifest)], { type: "application/manifest+json" }),
+    );
+    if (manifestEl) manifestEl.href = blobUrl;
+
+    return () => {
+      URL.revokeObjectURL(blobUrl);
+      if (iconEl && prevIcon) iconEl.href = prevIcon;
+      if (appleIconEl && prevApple) appleIconEl.href = prevApple;
+      if (manifestEl && prevManifest) manifestEl.href = prevManifest;
+    };
+  }, [storeName]);
+}
+
+function useOwnerThemeColors(colors: ThemeColors) {
+  useEffect(() => {
+    const style = document.documentElement.style;
+    const vars = themeVariables(colors);
+    for (const name of THEME_VARIABLES) {
+      const value = vars[name];
+      if (value) style.setProperty(name, value);
+      else style.removeProperty(name);
+    }
+    return () => {
+      for (const name of THEME_VARIABLES) style.removeProperty(name);
+    };
+  }, [colors]);
+}
+
+function OwnerSplash({ storeName }: { storeName: string }) {
+  return (
+    <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background px-4 text-center">
+      <LoaderCircle className="size-10 animate-spin text-primary" aria-hidden />
+      <p className="text-lg font-extrabold text-foreground">
+        {storeName ? `إدارة - ${storeName}` : "إدارة المتجر"}
+      </p>
+    </main>
+  );
+}
 
 /** Leaves owner mode; the link ?mode=owner would reopen it, so that link is dropped too. */
 function leaveOwnerMode() {
@@ -70,6 +192,20 @@ export function OwnerApp() {
   const [unlocked, setUnlocked] = useState(false);
   const [initial, setInitial] = useState<OwnerSnapshot | null>(null);
   const [notice, setNotice] = useState("");
+  const [cachedName, setCachedName] = useState("");
+  const [ownerColors, setOwnerColors] = useState<ThemeColors>({
+    primary: null,
+    background: null,
+    text: null,
+  });
+
+  useEffect(() => {
+    setCachedName(readCachedStoreName());
+    setOwnerColors(readOwnerTheme());
+  }, []);
+
+  useOwnerIdentity(initial?.state.settings.storeName || cachedName);
+  useOwnerThemeColors(ownerColors);
 
   useEffect(() => {
     const saved = readOwnerSession();
@@ -86,11 +222,7 @@ export function OwnerApp() {
   }, []);
 
   if (session === undefined) {
-    return (
-      <Shell>
-        <CardContent className="py-10 text-center text-muted-foreground">جارٍ التحميل…</CardContent>
-      </Shell>
-    );
+    return <OwnerSplash storeName={cachedName} />;
   }
   if (!session) {
     return (
@@ -111,6 +243,16 @@ export function OwnerApp() {
     <OwnerDashboard
       session={session}
       initial={initial}
+      cachedName={cachedName}
+      ownerColors={ownerColors}
+      onOwnerColorsChange={(next) => {
+        setOwnerColors(next);
+        writeOwnerTheme(next);
+      }}
+      onStoreNameChange={(name) => {
+        setCachedName(name);
+        writeCachedStoreName(name);
+      }}
       onSessionChange={setSession}
       onLogout={logout}
     />
@@ -282,14 +424,23 @@ function OwnerUnlock({
 function OwnerDashboard({
   session,
   initial,
+  cachedName,
+  ownerColors,
+  onOwnerColorsChange,
+  onStoreNameChange,
   onSessionChange,
   onLogout,
 }: {
   session: OwnerSession;
   initial: OwnerSnapshot | null;
+  cachedName: string;
+  ownerColors: ThemeColors;
+  onOwnerColorsChange: (colors: ThemeColors) => void;
+  onStoreNameChange: (name: string) => void;
   onSessionChange: (session: OwnerSession) => void;
   onLogout: (message?: string) => void;
 }) {
+  const [tab, setTab] = useState<OwnerTab>("sales");
   const [snapshot, setSnapshot] = useState<OwnerSnapshot | null>(initial);
   const [updatedAt, setUpdatedAt] = useState<string | null>(
     initial ? new Date().toISOString() : null,
@@ -316,9 +467,10 @@ function OwnerDashboard({
     knownSales.current = new Set(next.state.sales.map((sale) => sale.id));
     stateRef.current = next.state;
     setSnapshot(next);
+    onStoreNameChange(next.state.settings.storeName);
     setUpdatedAt(new Date().toISOString());
     setOffline(false);
-  }, []);
+  }, [onStoreNameChange]);
 
   const refresh = useCallback(async () => {
     if (loading.current) return;
@@ -383,17 +535,14 @@ function OwnerDashboard({
   }
 
   if (!snapshot) {
+    if (!offline) return <OwnerSplash storeName={cachedName} />;
     return (
       <Shell>
         <CardContent className="space-y-4 py-10 text-center">
-          <p className="text-muted-foreground">
-            {offline ? "تعذر الاتصال بقاعدة بيانات المتجر." : "جارٍ جلب بيانات المتجر…"}
-          </p>
-          {offline && (
-            <Button type="button" onClick={() => void refresh()}>
-              تحديث الآن
-            </Button>
-          )}
+          <p className="text-muted-foreground">تعذر الاتصال بقاعدة بيانات المتجر.</p>
+          <Button type="button" onClick={() => void refresh()}>
+            تحديث الآن
+          </Button>
           <Button type="button" variant="ghost" onClick={() => onLogout()}>
             تسجيل الخروج
           </Button>
@@ -410,6 +559,12 @@ function OwnerDashboard({
   const totals = summarizeSales(state.sales, range.from, range.to);
   const trail = auditTrail(state.sales, control, settings);
   const summary = () => salesReportText(state.sales, settings, dayRange(new Date()), "ملخص اليوم");
+  const periodSales = state.sales
+    .filter((sale) => {
+      const time = Date.parse(sale.createdAt);
+      return Number.isFinite(time) && time >= range.from.getTime() && time < range.to.getTime();
+    })
+    .slice(0, 30);
 
   async function saveRate() {
     const rate = rateText === null || rateText.trim() === "" ? NaN : Number(rateText);
@@ -431,7 +586,7 @@ function OwnerDashboard({
         },
       }),
       false,
-      "تم تحديث سعر الصرف، وسيظهر في الكاشير خلال نصف دقيقة",
+      "تم تحديث سعر الصرف، وسيظهر في شاشة البيع خلال نصف دقيقة",
     );
     if (sent) setRateText(null);
   }
@@ -450,7 +605,7 @@ function OwnerDashboard({
         },
       }),
       true,
-      "تم إرسال التنبيه إلى شاشة الكاشير",
+      "تم إرسال التنبيه إلى شاشة البيع",
     );
     if (sent) setMessageText("");
   }
@@ -475,33 +630,55 @@ function OwnerDashboard({
       const next = { ...session, biometricId: null };
       saveOwnerSession(next);
       onSessionChange(next);
-      toast.success("تم إيقاف الدخول بالبصمة");
+      toast.success("تم إيقاف الدخول بالبصمة / التعرف على الوجه");
       return;
     }
     const biometricId = await enrollBiometric(settings.storeName);
     if (!biometricId) {
-      toast.error("تعذر تفعيل البصمة على هذا الجهاز. يبقى الدخول برمز المالك.");
+      toast.error("تعذر تفعيل البصمة / التعرف على الوجه على هذا الجهاز. يبقى الدخول برمز المالك.");
       return;
     }
     const next = { ...session, biometricId };
     saveOwnerSession(next);
     onSessionChange(next);
-    toast.success("تم تفعيل الدخول بالبصمة");
+    toast.success("تم تفعيل الدخول بالبصمة / التعرف على الوجه");
   }
 
+  const navItems: { id: OwnerTab; label: string; icon: typeof BarChart3 }[] = [
+    { id: "sales", label: "المبيعات", icon: BarChart3 },
+    { id: "control", label: "التحكم عن بعد", icon: Sliders },
+    { id: "audit", label: "سجل الرقابة", icon: ClipboardList },
+    { id: "settings", label: "الإعدادات", icon: SettingsIcon },
+  ];
+
   return (
-    <div className="min-h-screen bg-background pb-10">
+    <div className="min-h-screen bg-background pb-24">
       <header className="sticky top-0 z-40 bg-primary text-primary-foreground shadow-md">
         <div className="mx-auto grid max-w-3xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3">
-          <div className="min-w-0">
-            <h1 className="truncate text-lg font-bold leading-tight">{settings.storeName}</h1>
-            <p role="status" className="text-xs text-primary-foreground/80">
-              {offline
-                ? "تعذر الاتصال — تظهر آخر بيانات محفوظة"
-                : updatedAt
-                  ? `شاشة المالك — آخر تحديث ${formatDateTime(updatedAt)}`
-                  : "شاشة المالك"}
-            </p>
+          <div className="flex min-w-0 items-center gap-3">
+            {settings.receipt.logo ? (
+              <img
+                src={settings.receipt.logo}
+                alt={settings.storeName}
+                className="size-10 shrink-0 rounded-full object-cover ring-2 ring-primary-foreground/20"
+              />
+            ) : (
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-foreground/15">
+                <ShieldCheck className="size-5" aria-hidden />
+              </span>
+            )}
+            <div className="min-w-0">
+              <h1 className="truncate text-lg font-bold leading-tight">
+                إدارة - {settings.storeName}
+              </h1>
+              <p role="status" className="text-xs text-primary-foreground/80">
+                {offline
+                  ? "تعذر الاتصال — تظهر آخر بيانات محفوظة"
+                  : updatedAt
+                    ? `آخر تحديث ${formatDateTime(updatedAt)}`
+                    : "لوحة الإدارة عن بعد"}
+              </p>
+            </div>
           </div>
           <Button
             type="button"
@@ -516,218 +693,388 @@ function OwnerDashboard({
       </header>
 
       <main className="mx-auto max-w-3xl space-y-4 px-4 pt-4">
-        <Card>
-          <CardHeader className="space-y-3">
-            <CardTitle className="text-lg">
-              <h2>المبيعات</h2>
-            </CardTitle>
-            <div
-              role="group"
-              aria-label="الفترة"
-              className="grid grid-cols-3 gap-1 rounded-lg bg-secondary p-1"
-            >
-              {PERIODS.map((key) => (
-                <Button
-                  key={key}
-                  type="button"
-                  size="sm"
-                  variant={period === key ? "default" : "ghost"}
-                  aria-pressed={period === key}
-                  onClick={() => setPeriod(key)}
+        {tab === "sales" && (
+          <>
+            <Card>
+              <CardHeader className="space-y-3">
+                <CardTitle className="text-lg">
+                  <h2>المبيعات</h2>
+                </CardTitle>
+                <div
+                  role="group"
+                  aria-label="الفترة"
+                  className="grid grid-cols-3 gap-1 rounded-lg bg-secondary p-1"
                 >
-                  {OWNER_PERIOD_LABELS[key]}
-                </Button>
-              ))}
-            </div>
-          </CardHeader>
-          <CardContent>
-            <dl className="grid grid-cols-2 gap-3">
-              <div className="rounded-lg border p-3">
-                <dt className="text-sm text-muted-foreground">إجمالي النقدي (كاش)</dt>
-                <dd className="text-xl font-extrabold tabular-nums" data-testid="owner-cash">
-                  {money(totals.cash)}
-                </dd>
-              </div>
-              <div className="rounded-lg border p-3">
-                <dt className="text-sm text-muted-foreground">إجمالي التحويلات (بنكك)</dt>
-                <dd className="text-xl font-extrabold tabular-nums" data-testid="owner-bankak">
-                  {money(totals.bankak)}
-                </dd>
-              </div>
-              <div className="rounded-lg border p-3">
-                <dt className="text-sm text-muted-foreground">عدد الفواتير</dt>
-                <dd className="text-xl font-extrabold tabular-nums" data-testid="owner-count">
-                  {totals.count}
-                </dd>
-              </div>
-              <div className="rounded-lg bg-secondary p-3">
-                <dt className="text-sm text-muted-foreground">الإجمالي الكلي</dt>
-                <dd className="text-xl font-extrabold tabular-nums text-primary">
-                  {money(totals.total)}
-                </dd>
-              </div>
-            </dl>
-          </CardContent>
-        </Card>
+                  {PERIODS.map((key) => (
+                    <Button
+                      key={key}
+                      type="button"
+                      size="sm"
+                      variant={period === key ? "default" : "ghost"}
+                      aria-pressed={period === key}
+                      onClick={() => setPeriod(key)}
+                    >
+                      {OWNER_PERIOD_LABELS[key]}
+                    </Button>
+                  ))}
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <dl className="grid grid-cols-2 gap-3">
+                  <div className="rounded-lg border p-3">
+                    <dt className="text-sm text-muted-foreground">إجمالي النقدي (كاش)</dt>
+                    <dd className="text-xl font-extrabold tabular-nums" data-testid="owner-cash">
+                      {money(totals.cash)}
+                    </dd>
+                  </div>
+                  <div className="rounded-lg border p-3">
+                    <dt className="text-sm text-muted-foreground">إجمالي التحويلات (بنكك)</dt>
+                    <dd className="text-xl font-extrabold tabular-nums" data-testid="owner-bankak">
+                      {money(totals.bankak)}
+                    </dd>
+                  </div>
+                  <div className="rounded-lg border p-3">
+                    <dt className="text-sm text-muted-foreground">عدد الفواتير</dt>
+                    <dd className="text-xl font-extrabold tabular-nums" data-testid="owner-count">
+                      {totals.count}
+                    </dd>
+                  </div>
+                  <div className="rounded-lg bg-secondary p-3">
+                    <dt className="text-sm text-muted-foreground">الإجمالي الكلي</dt>
+                    <dd className="text-xl font-extrabold tabular-nums text-primary">
+                      {money(totals.total)}
+                    </dd>
+                  </div>
+                </dl>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <Button type="button" variant="outline" onClick={() => void shareSummary()}>
+                    مشاركة ملخص اليوم
+                  </Button>
+                  <Button type="button" variant="outline" asChild>
+                    <a href={whatsappTextUrl(summary())}>إرسال الملخص عبر واتساب</a>
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">
-              <h2>التحكم عن بعد</h2>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-5">
-            {!controlSupported && (
-              <p className="rounded-lg bg-secondary p-3 text-sm leading-6">
-                قاعدة بيانات المتجر الحالية تحفظ سعر الصرف فقط. القفل والتنبيه وسجل سعر الصرف
-                تعمل بعد تحديث ملف Google Script الخاص بالمتجر.
-              </p>
-            )}
-            <div className="space-y-2">
-              <Label htmlFor="owner-rate">
-                سعر صرف {importCurrency(settings).name} ({settings.localCurrency.name})
-              </Label>
-              <div className="flex gap-2">
-                <Input
-                  id="owner-rate"
-                  type="number"
-                  inputMode="decimal"
-                  min="0"
-                  step="any"
-                  dir="ltr"
-                  className="text-center text-lg font-extrabold tabular-nums"
-                  value={rateText ?? (state.exchangeRate ? String(state.exchangeRate) : "")}
-                  onChange={(event) => setRateText(event.target.value)}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg">
+                  <h2>آخر المبيعات</h2>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {periodSales.length === 0 ? (
+                  <p className="py-4 text-center text-muted-foreground">
+                    لا توجد مبيعات مسجلة في هذه الفترة.
+                  </p>
+                ) : (
+                  <ul className="divide-y">
+                    {periodSales.map((sale) => (
+                      <li key={sale.id} className="flex items-start justify-between gap-3 py-3">
+                        <div className="min-w-0 space-y-1">
+                          <p className="text-sm font-bold">
+                            فاتورة #{sale.receiptId ?? sale.number} —{" "}
+                            {PAYMENT_LABELS[sale.paymentMethod]}
+                          </p>
+                          <p className="truncate text-xs text-muted-foreground">
+                            {sale.lines.map((line) => line.name).join("، ")}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {formatDateTime(sale.createdAt)}
+                          </p>
+                        </div>
+                        <p className="shrink-0 text-sm font-extrabold tabular-nums text-primary">
+                          {money(sale.total)}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
+          </>
+        )}
+
+        {tab === "control" && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">
+                <h2>التحكم عن بعد</h2>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              {!controlSupported && (
+                <p className="rounded-lg bg-secondary p-3 text-sm leading-6">
+                  قاعدة بيانات المتجر الحالية تحفظ سعر الصرف فقط. القفل والتنبيه وسجل سعر الصرف
+                  تعمل بعد تحديث ملف Google Script الخاص بالمتجر.
+                </p>
+              )}
+              <div className="space-y-2">
+                <Label htmlFor="owner-rate">
+                  سعر صرف {importCurrency(settings).name} ({settings.localCurrency.name})
+                </Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="owner-rate"
+                    type="number"
+                    inputMode="decimal"
+                    min="0"
+                    step="any"
+                    dir="ltr"
+                    className="text-center text-lg font-extrabold tabular-nums"
+                    value={rateText ?? (state.exchangeRate ? String(state.exchangeRate) : "")}
+                    onChange={(event) => setRateText(event.target.value)}
+                  />
+                  <Button
+                    type="button"
+                    disabled={busy || rateText === null}
+                    onClick={() => void saveRate()}
+                  >
+                    حفظ سعر الصرف
+                  </Button>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="owner-message">رسالة تنبيه فورية للبائع</Label>
+                <Textarea
+                  id="owner-message"
+                  rows={2}
+                  maxLength={300}
+                  value={messageText}
+                  onChange={(event) => setMessageText(event.target.value)}
                 />
                 <Button
                   type="button"
-                  disabled={busy || rateText === null}
-                  onClick={() => void saveRate()}
+                  variant="outline"
+                  className="w-full"
+                  disabled={busy}
+                  onClick={() => void sendMessage()}
                 >
-                  حفظ سعر الصرف
+                  إرسال التنبيه
                 </Button>
               </div>
-            </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="owner-message">رسالة تنبيه فورية للكاشير</Label>
-              <Textarea
-                id="owner-message"
-                rows={2}
-                maxLength={300}
-                value={messageText}
-                onChange={(event) => setMessageText(event.target.value)}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full"
-                disabled={busy}
-                onClick={() => void sendMessage()}
-              >
-                إرسال التنبيه
-              </Button>
-            </div>
+              <div className="space-y-2">
+                <p className="text-sm font-bold" data-testid="owner-lock-state">
+                  حالة شاشة البيع: {control.locked ? "مقفلة" : "مفتوحة"}
+                </p>
+                <Button
+                  type="button"
+                  variant={control.locked ? "default" : "destructive"}
+                  className="w-full"
+                  disabled={busy}
+                  onClick={() =>
+                    void command(
+                      (fresh) => ({ control: { ...fresh.control, locked: !control.locked } }),
+                      true,
+                      control.locked ? "تمت إعادة فتح شاشة البيع" : "تم قفل شاشة البيع",
+                    )
+                  }
+                >
+                  {control.locked ? "إعادة فتح شاشة البيع" : "قفل شاشة البيع عن بعد"}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
-            <div className="space-y-2">
-              <p className="text-sm font-bold" data-testid="owner-lock-state">
-                حالة شاشة الكاشير: {control.locked ? "مقفلة" : "مفتوحة"}
-              </p>
-              <Button
-                type="button"
-                variant={control.locked ? "default" : "destructive"}
-                className="w-full"
-                disabled={busy}
-                onClick={() =>
-                  void command(
-                    (fresh) => ({ control: { ...fresh.control, locked: !control.locked } }),
-                    true,
-                    control.locked ? "تمت إعادة فتح شاشة الكاشير" : "تم قفل شاشة الكاشير",
-                  )
-                }
-              >
-                {control.locked ? "إعادة فتح شاشة الكاشير" : "قفل شاشة الكاشير عن بعد"}
-              </Button>
-            </div>
+        {tab === "audit" && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">
+                <h2>سجل الرقابة</h2>
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {trail.length === 0 ? (
+                <p className="py-4 text-center text-muted-foreground">
+                  لا توجد عمليات بيع سريع أو تعديلات على سعر الصرف.
+                </p>
+              ) : (
+                <ul className="divide-y">
+                  {trail.slice(0, 40).map((row) => (
+                    <li key={row.key} className="space-y-1 py-3">
+                      <p className="font-bold leading-6">{row.text}</p>
+                      <p
+                        className={cn(
+                          "text-xs",
+                          row.kind === "quick" ? "text-destructive" : "text-muted-foreground",
+                        )}
+                      >
+                        {row.kind === "quick" ? "بيع سريع" : "سعر الصرف"} — {formatDateTime(row.at)}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+        )}
 
-            <div className="grid gap-2 sm:grid-cols-2">
-              <Button type="button" variant="outline" onClick={() => void shareSummary()}>
-                مشاركة ملخص اليوم
-              </Button>
-              <Button type="button" variant="outline" asChild>
-                <a href={whatsappTextUrl(summary())}>إرسال الملخص عبر واتساب</a>
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">
-              <h2>سجل الرقابة</h2>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {trail.length === 0 ? (
-              <p className="py-4 text-center text-muted-foreground">
-                لا توجد عمليات بيع سريع أو تعديلات على سعر الصرف.
-              </p>
-            ) : (
-              <ul className="divide-y">
-                {trail.slice(0, 40).map((row) => (
-                  <li key={row.key} className="space-y-1 py-3">
-                    <p className="font-bold leading-6">{row.text}</p>
-                    <p
-                      className={cn(
-                        "text-xs",
-                        row.kind === "quick" ? "text-destructive" : "text-muted-foreground",
-                      )}
-                    >
-                      {row.kind === "quick" ? "بيع سريع" : "سعر الصرف"} — {formatDateTime(row.at)}
+        {tab === "settings" && (
+          <>
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg">
+                  <h2>بيانات المتجر المتزامنة</h2>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-center gap-3">
+                  {settings.receipt.logo ? (
+                    <img
+                      src={settings.receipt.logo}
+                      alt={settings.storeName}
+                      className="size-12 shrink-0 rounded-full border object-cover"
+                    />
+                  ) : (
+                    <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-secondary text-primary">
+                      <ShieldCheck className="size-6" aria-hidden />
+                    </span>
+                  )}
+                  <div className="min-w-0">
+                    <p className="truncate font-bold">{settings.storeName}</p>
+                    <p className="text-xs text-muted-foreground">
+                      العملة: {settings.localCurrency.name} ({settings.localCurrency.symbol}) — سعر
+                      الصرف: {state.exchangeRate || "غير محدد"}
                     </p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  disabled={refreshing}
+                  onClick={() => void refresh()}
+                >
+                  {refreshing ? "جارٍ التحديث…" : "تحديث الآن"}
+                </Button>
+              </CardContent>
+            </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">
-              <h2>هذا الجهاز</h2>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {canUseBiometric || session.biometricId ? (
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full"
-                onClick={() => void toggleBiometric()}
-              >
-                {session.biometricId ? "إيقاف الدخول بالبصمة" : "تفعيل الدخول بالبصمة"}
-              </Button>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                هذا الجهاز لا يدعم الدخول بالبصمة، ويبقى الدخول برمز المالك.
-              </p>
-            )}
-            <InstallAppButton />
-            <Button
-              type="button"
-              variant="ghost"
-              className="w-full"
-              onClick={() => {
-                onLogout();
-                leaveOwnerMode();
-              }}
-            >
-              تسجيل الخروج
-            </Button>
-          </CardContent>
-        </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg">
+                  <h2>ألوان تطبيق المالك</h2>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <p className="text-xs text-muted-foreground">
+                  تحفظ هذه الألوان على هذا الهاتف فقط ولا تغير ألوان شاشة البيع في المتجر.
+                </p>
+                <div className="grid grid-cols-3 gap-3">
+                  {(
+                    [
+                      { key: "primary", label: "اللون الأساسي", fallback: DEFAULT_COLORS.primary },
+                      { key: "background", label: "الخلفية", fallback: DEFAULT_COLORS.background },
+                      { key: "text", label: "النص", fallback: DEFAULT_COLORS.text },
+                    ] as const
+                  ).map((item) => (
+                    <label
+                      key={item.key}
+                      className="flex flex-col items-center gap-2 rounded-lg border p-2 text-xs font-semibold"
+                    >
+                      <span>{item.label}</span>
+                      <input
+                        type="color"
+                        value={ownerColors[item.key] ?? item.fallback}
+                        onChange={(e) =>
+                          onOwnerColorsChange({ ...ownerColors, [item.key]: e.target.value })
+                        }
+                        className="h-9 w-full cursor-pointer rounded border-0 bg-transparent"
+                      />
+                    </label>
+                  ))}
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="w-full"
+                  onClick={() =>
+                    onOwnerColorsChange({ primary: null, background: null, text: null })
+                  }
+                >
+                  إعادة الألوان الافتراضية
+                </Button>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg">
+                  <h2>إعدادات هذا الجهاز</h2>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {canUseBiometric || session.biometricId ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full gap-2"
+                    onClick={() => void toggleBiometric()}
+                  >
+                    <Fingerprint className="size-4" aria-hidden />
+                    {session.biometricId
+                      ? "إيقاف البصمة / التعرف على الوجه"
+                      : "تفعيل البصمة / التعرف على الوجه"}
+                  </Button>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    هذا الجهاز لا يدعم البصمة / التعرف على الوجه، ويبقى الدخول برمز المالك.
+                  </p>
+                )}
+                <InstallAppButton />
+                <OwnerLicenseSecurityDialog
+                  session={session}
+                  onSessionChange={onSessionChange}
+                  onSnapshotUpdate={accept}
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="w-full"
+                  onClick={() => {
+                    onLogout();
+                    leaveOwnerMode();
+                  }}
+                >
+                  تسجيل الخروج
+                </Button>
+              </CardContent>
+            </Card>
+          </>
+        )}
       </main>
+
+      <nav
+        aria-label="تبويبات المالك"
+        className="fixed inset-x-0 bottom-0 z-40 border-t bg-card/95 backdrop-blur"
+      >
+        <div className="mx-auto grid max-w-3xl grid-cols-4">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id)}
+                className={cn(
+                  "flex flex-col items-center justify-center gap-1 px-1 py-2.5 text-xs font-bold transition-colors",
+                  active ? "text-primary" : "text-muted-foreground hover:text-foreground",
+                )}
+                aria-current={active ? "page" : undefined}
+              >
+                <Icon className="size-5" aria-hidden />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
     </div>
   );
 }

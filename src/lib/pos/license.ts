@@ -110,7 +110,7 @@ export function initializeLicense(): void {
 }
 
 async function requestLicense(
-  action: "activate" | "verify",
+  action: "activate" | "verify" | "deactivate",
   licenseKey: string,
   deviceId: string,
 ): Promise<LicenseResponse> {
@@ -213,4 +213,28 @@ export function resetActivation(message = ""): void {
   const current = read();
   cache = { ...current, status: "locked", licenseKey: "", message };
   emit();
+}
+
+export async function deactivateLicense(): Promise<Result> {
+  const current = read();
+  if (!current.licenseKey) {
+    resetActivation();
+    return { ok: true };
+  }
+  try {
+    const result = await requestLicense("deactivate", current.licenseKey, current.deviceId);
+    if (!result.valid && result.message) {
+      return { ok: false, error: result.message };
+    }
+    resetActivation();
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "تعذر الاتصال بسيرفر التراخيص. تحقق من الإنترنت وحاول مرة أخرى.",
+    };
+  }
 }

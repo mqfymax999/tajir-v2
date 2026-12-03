@@ -26,7 +26,7 @@ import { getPosState, posActions, usePosState } from "@/lib/pos/store";
 import type { PriceCurrency, Result } from "@/lib/pos/types";
 import { cn } from "@/lib/utils";
 
-const title = "إضافة المنتجات وطباعة الباركود | نظام الكاشير";
+const title = "نقطة البيع";
 const description = "أضف منتجات المتجر، ولّد باركود لكل منتج واطبع ملصقه الحراري.";
 
 export const Route = createFileRoute("/")({

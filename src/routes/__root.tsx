@@ -106,13 +106,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "theme-color", content: "#1e3160" },
       { name: "mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
-      { name: "apple-mobile-web-app-title", content: "الكاشير" },
-      { title: "نظام الكاشير وإدارة المنتجات" },
-      { name: "description", content: "نظام كاشير وإدارة منتجات لمتجر الهواتف والإلكترونيات." },
-      { property: "og:title", content: "نظام الكاشير وإدارة المنتجات" },
+      { name: "apple-mobile-web-app-title", content: "نقطة البيع" },
+      { title: "نقطة البيع" },
+      { name: "description", content: "نظام نقطة البيع وإدارة المنتجات." },
+      { property: "og:title", content: "نقطة البيع" },
       {
         property: "og:description",
-        content: "نظام كاشير وإدارة منتجات لمتجر الهواتف والإلكترونيات.",
+        content: "نظام نقطة البيع وإدارة المنتجات.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -226,26 +226,24 @@ function StoreApplication({ queryClient }: { queryClient: QueryClient }) {
           <header className="sticky top-0 z-40 bg-primary text-primary-foreground shadow-md">
             <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
               <div className="flex min-w-0 items-center gap-3">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary-foreground/10">
-                  <Smartphone className="size-5" aria-hidden />
-                </span>
+                {settings.showHeaderLogo && settings.receipt.logo ? (
+                  <img
+                    src={settings.receipt.logo}
+                    alt={storeName}
+                    className="size-10 shrink-0 rounded-full object-cover ring-2 ring-primary-foreground/20"
+                  />
+                ) : (
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-foreground/10">
+                    <Smartphone className="size-5" aria-hidden />
+                  </span>
+                )}
                 <div className="min-w-0">
                   <p className="truncate text-lg font-bold leading-tight">{storeName}</p>
-                  <p className="text-xs text-primary-foreground/70">نظام الكاشير وإدارة المنتجات</p>
-                  <p role="status" className="text-xs text-primary-foreground/80">
-                    {syncStatus === "loading"
-                      ? "جارٍ جلب بيانات Google Sheets…"
-                      : syncStatus === "syncing"
-                        ? "جارٍ إرسال التغييرات…"
-                        : syncStatus === "synced"
-                          ? "متصل بـ Google Sheets"
-                          : "النسخة المحلية محفوظة — تعذّر الاتصال"}
-                  </p>
                   {syncStatus === "offline" && (
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground"
+                      className="h-auto px-0 py-0.5 text-xs text-primary-foreground/85 hover:bg-transparent hover:text-primary-foreground"
                       onClick={() => {
                         void initializePosSync(true);
                       }}

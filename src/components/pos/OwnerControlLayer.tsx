@@ -25,9 +25,9 @@ export function RemoteLockScreen() {
         <span className="mx-auto flex size-16 items-center justify-center rounded-2xl bg-destructive text-destructive-foreground">
           <LockKeyhole className="size-8" aria-hidden />
         </span>
-        <h1 className="text-2xl font-extrabold">شاشة الكاشير مقفلة</h1>
+        <h1 className="text-2xl font-extrabold">شاشة البيع مقفلة</h1>
         <p className="leading-7 text-muted-foreground">
-          أقفل مالك المتجر شاشة الكاشير عن بعد. ستفتح تلقائياً عند إعادة فتحها من شاشة المالك.
+          أقفل مالك المتجر شاشة البيع عن بعد. ستفتح تلقائياً عند إعادة فتحها من شاشة المالك.
         </p>
         <Button
           type="button"

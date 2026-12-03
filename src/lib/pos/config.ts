@@ -22,6 +22,7 @@ export const DEFAULT_SETTINGS: Settings = {
   scannerEnabled: false,
   whatsappEnabled: false,
   quickSaleEnabled: false,
+  showHeaderLogo: true,
   receipt: {
     logo: null,
     phone: "",

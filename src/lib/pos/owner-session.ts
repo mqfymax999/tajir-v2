@@ -5,7 +5,7 @@ import { validStoreUrl } from "./license";
 import { ownerPinMatches } from "./owner";
 import { decodeRemote, ownerControlSupported, settingsPayload } from "./remote";
 import { fetchRemoteRaw, postRemoteTo } from "./sync";
-import type { OwnerControl, PosState, Result } from "./types";
+import type { OwnerControl, PosState, Result, Settings } from "./types";
 
 export const OWNER_SESSION_KEY = "pos-owner-session-v1";
 
@@ -94,7 +94,11 @@ export async function ownerLogin(
  */
 export async function sendOwnerChange(
   session: OwnerSession,
-  change: (state: PosState) => { exchangeRate?: number; control?: OwnerControl },
+  change: (state: PosState) => {
+    exchangeRate?: number;
+    control?: OwnerControl;
+    settings?: Settings;
+  },
   needsControl: boolean,
 ): Promise<Result<{ snapshot: OwnerSnapshot }>> {
   try {
@@ -102,9 +106,10 @@ export async function sendOwnerChange(
     const patch = change(fresh.state);
     const exchangeRate = patch.exchangeRate ?? fresh.state.exchangeRate;
     const control = patch.control ?? fresh.state.control;
+    const settings = patch.settings ?? fresh.state.settings;
     await postRemoteTo(
       session.storeUrl,
-      settingsPayload(fresh.state.settings, exchangeRate, control),
+      settingsPayload(settings, exchangeRate, control),
     );
     const snapshot = await loadOwnerStore(session.storeUrl, EMPTY_STATE);
     const kept =

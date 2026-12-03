@@ -47,7 +47,7 @@ import type { PaymentMethod, Product, Result, Sale } from "@/lib/pos/types";
 import { cn } from "@/lib/utils";
 import { usePeerScanner } from "@/hooks/use-peer-scanner";
 
-const title = "نقطة البيع (الكاشير) | نظام الكاشير";
+const title = "نقطة البيع";
 const description = "امسح الباركود أو ابحث بالاسم، أضف للسلة وأتمم البيع نقداً أو عبر بنكك.";
 
 export const Route = createFileRoute("/cashier")({
@@ -163,7 +163,7 @@ function CashierPage() {
 
   return (
     <main className="mx-auto max-w-7xl space-y-6 px-4 py-6">
-      <h1 className="text-3xl font-extrabold">نقطة البيع (الكاشير)</h1>
+      <h1 className="text-3xl font-extrabold">نقطة البيع</h1>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_420px]">
         <Card>
@@ -409,22 +409,25 @@ function CashierPage() {
             </dl>
           </section>
 
-          <div className="relative">
-            <Search
-              className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden
-            />
-            <Input
-              type="search"
-              autoComplete="off"
-              aria-label="بحث في سجل المبيعات"
-              placeholder={
-                showExtra ? `ابحث برقم الإيصال أو ${extraField.label}` : "ابحث برقم الإيصال"
-              }
-              className="ps-9"
-              value={salesQuery}
-              onChange={(e) => setSalesQuery(e.target.value)}
-            />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="relative min-w-56 flex-1">
+              <Search
+                className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden
+              />
+              <Input
+                type="search"
+                autoComplete="off"
+                aria-label="بحث في سجل المبيعات"
+                placeholder={
+                  showExtra ? `ابحث برقم الإيصال أو ${extraField.label}` : "ابحث برقم الإيصال"
+                }
+                className="ps-9"
+                value={salesQuery}
+                onChange={(e) => setSalesQuery(e.target.value)}
+              />
+            </div>
+            <DailyStatsDialog />
           </div>
 
           {state.sales.length === 0 ? (
@@ -494,10 +497,6 @@ function CashierPage() {
           )}
         </CardContent>
       </Card>
-
-      <div className="flex justify-center">
-        <DailyStatsDialog />
-      </div>
 
       {receiptSale && (
         <ReceiptDialog

@@ -58,7 +58,7 @@ export function usePeerScanner(
         if (disposed || connectionRef.current !== connection) return;
         lastSeen = Date.now();
         setConnected(true);
-        setStatus(role === "host" ? "الموبايل متصل" : "متصل بالكمبيوتر");
+        setStatus(role === "host" ? "الموبايل متصل" : "مربوط بالنظام");
         for (const packet of pending.current.values()) connection.send(packet);
       });
       connection.on("data", (data) => {
@@ -83,7 +83,7 @@ export function usePeerScanner(
           const scanId = row["id"];
           let result = results.get(scanId);
           if (!result) {
-            result = callback.current?.(row["code"]) ?? { ok: false, message: "الكاشير غير جاهز" };
+            result = callback.current?.(row["code"]) ?? { ok: false, message: "شاشة البيع غير جاهزة" };
             results.set(scanId, result);
             if (results.size > 2000) {
               const oldest = results.keys().next().value;

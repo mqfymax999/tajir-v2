@@ -355,8 +355,8 @@ export function SettingsDialog() {
               {([
                 {
                   key: "scannerEnabled",
-                  label: "تفعيل سكانر الكاميرا وربط الموبايل",
-                  description: "إظهار أدوات الكاميرا والموبايل في الكاشير",
+                  label: "تفعيل ماسح الكاميرا وربط الموبايل كماسح",
+                  description: "إظهار أدوات الكاميرا والموبايل في شاشة البيع",
                 },
                 {
                   key: "whatsappEnabled",
@@ -397,15 +397,31 @@ export function SettingsDialog() {
                     onChange={(event) => void handleLogo(event.target.files?.[0])}
                   />
                   {draft.receipt.logo && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => update({ receipt: { ...draft.receipt, logo: null } })}
-                    >
-                      حذف الشعار
-                    </Button>
+                    <div className="flex items-center gap-3 pt-1">
+                      <img
+                        src={draft.receipt.logo}
+                        alt="معاينة شعار المتجر"
+                        className="size-12 shrink-0 rounded-full border object-cover"
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => update({ receipt: { ...draft.receipt, logo: null } })}
+                      >
+                        حذف الشعار
+                      </Button>
+                    </div>
                   )}
+                  <div className="flex items-center justify-between gap-3 rounded-md bg-secondary/50 p-3">
+                    <Label htmlFor="show-header-logo">إظهار شعار المتجر في الشريط العلوي</Label>
+                    <Switch
+                      id="show-header-logo"
+                      dir="ltr"
+                      checked={draft.showHeaderLogo}
+                      onCheckedChange={(checked) => update({ showHeaderLogo: checked })}
+                    />
+                  </div>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-2">

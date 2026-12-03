@@ -257,11 +257,11 @@ export function CameraScannerDialog({ onCode }: { onCode: (code: string) => Scan
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <Button type="button" variant="outline" onClick={() => setOpen(true)}>
-        سكانر الكاميرا
+        ماسح الكاميرا
       </Button>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader className="text-start sm:text-start">
-          <DialogTitle>سكانر الكاميرا</DialogTitle>
+          <DialogTitle>ماسح الكاميرا</DialogTitle>
           <DialogDescription>مسح المنتجات</DialogDescription>
         </DialogHeader>
         <ScannerModes mode={mode} onChange={setMode} />

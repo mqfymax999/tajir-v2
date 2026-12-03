@@ -53,7 +53,7 @@ export function auditTrail(sales: Sale[], control: OwnerControl, settings: Setti
       at: entry.at,
       kind: "rate" as const,
       text: `تعديل سعر الصرف من ${entry.from} إلى ${entry.to} بواسطة ${
-        entry.by === "owner" ? "المالك" : "الكاشير"
+        entry.by === "owner" ? "المالك" : "البائع"
       }`,
     })),
   ];

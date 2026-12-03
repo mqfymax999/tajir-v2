@@ -27,7 +27,7 @@ export function InstallAppButton({ className }: { className?: string }) {
       </Button>
       {state === "installed" && (
         <p className="mt-1 text-center text-xs text-muted-foreground">
-          التطبيق مثبت ويعمل الآن بدون شريط المتصفح.
+          التطبيق مثبت على هذا الجهاز
         </p>
       )}
     </div>
