@@ -125,41 +125,27 @@ function useOwnerIdentity(storeName: string) {
     const appTitle = storeName ? `إدارة - ${storeName}` : "إدارة المتجر";
     document.title = appTitle;
 
-    const iconHref = `${window.location.origin}/owner-icon.svg`;
+    const iconHref = "/owner-icon.svg";
+    const ownerManifestHref = "/manifest-owner.json";
     const iconEl = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
     const appleIconEl = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
     const manifestEl = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+    const appleTitleEl = document.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-title"]');
     const prevIcon = iconEl?.href;
     const prevApple = appleIconEl?.href;
     const prevManifest = manifestEl?.href;
+    const prevAppleTitle = appleTitleEl?.content;
 
     if (iconEl) iconEl.href = iconHref;
     if (appleIconEl) appleIconEl.href = iconHref;
-
-    const manifest = {
-      id: "/?mode=owner",
-      name: appTitle,
-      short_name: appTitle,
-      description: "تطبيق إدارة المتجر والمتابعة عن بعد.",
-      lang: "ar",
-      dir: "rtl",
-      start_url: "/?mode=owner",
-      scope: "/",
-      display: "standalone",
-      theme_color: "#1e3160",
-      background_color: "#f7f9fc",
-      icons: [{ src: iconHref, sizes: "any", type: "image/svg+xml", purpose: "any" }],
-    };
-    const blobUrl = URL.createObjectURL(
-      new Blob([JSON.stringify(manifest)], { type: "application/manifest+json" }),
-    );
-    if (manifestEl) manifestEl.href = blobUrl;
+    if (manifestEl) manifestEl.href = ownerManifestHref;
+    if (appleTitleEl) appleTitleEl.content = appTitle;
 
     return () => {
-      URL.revokeObjectURL(blobUrl);
       if (iconEl && prevIcon) iconEl.href = prevIcon;
       if (appleIconEl && prevApple) appleIconEl.href = prevApple;
       if (manifestEl && prevManifest) manifestEl.href = prevManifest;
+      if (appleTitleEl && prevAppleTitle) appleTitleEl.content = prevAppleTitle;
     };
   }, [storeName]);
 }

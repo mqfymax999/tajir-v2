@@ -1,0 +1,19 @@
+{
+  "id": "/?mode=owner",
+  "name": "إدارة المتجر",
+  "short_name": "إدارة المتجر",
+  "description": "تطبيق إدارة المتجر والمتابعة عن بعد للمالك.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/?mode=owner",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#1e3160",
+  "background_color": "#f7f9fc",
+  "icons": [
+    { "src": "/owner-icon.svg", "sizes": "192x192", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/owner-icon.svg", "sizes": "512x512", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/owner-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}

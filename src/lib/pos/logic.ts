@@ -310,11 +310,12 @@ function cleanColor(value: unknown): string | null {
 }
 
 function cleanLogo(value: unknown): string | null {
-  return typeof value === "string" &&
-    value.length <= 750_000 &&
-    /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(value)
-    ? value
-    : null;
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 750_000) return null;
+  if (/^data:image\/(png|jpeg|webp|svg\+xml);base64,[a-z0-9+/=]+$/i.test(trimmed)) return trimmed;
+  if (/^https:\/\/[^\s]+$/i.test(trimmed)) return trimmed;
+  return null;
 }
 
 function cleanCurrency(value: unknown): Currency | null {
@@ -426,8 +427,8 @@ export function normalizeSettings(raw: unknown): Settings {
     whatsappEnabled: raw["whatsappEnabled"] === true,
     quickSaleEnabled: raw["quickSaleEnabled"] === true,
     showHeaderLogo: raw["showHeaderLogo"] !== false,
-    storeLogo: cleanLogo(raw["storeLogo"]),
-    licenseKey: cleanText(raw["licenseKey"]),
+    storeLogo: cleanLogo(raw["storeLogo"] ?? raw["Store_Logo"]),
+    licenseKey: cleanText(raw["licenseKey"] ?? raw["License_Key"]),
     receipt: {
       logo: cleanLogo(receipt["logo"]),
       phone: cleanText(receipt["phone"]),

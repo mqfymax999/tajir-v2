@@ -144,6 +144,11 @@ function RootShell({ children }: { children: ReactNode }) {
     <html lang="ar" dir="rtl">
       <head>
         <HeadContent />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{if(new URLSearchParams(location.search).get("mode")!=="owner")return;var n=(localStorage.getItem("pos-owner-store-name-v1")||"").trim();var t=n?"إدارة - "+n:"إدارة المتجر";document.title=t;var m=document.querySelector('link[rel="manifest"]');if(m)m.href="/manifest-owner.json";var i=document.querySelector('link[rel="icon"]');if(i)i.href="/owner-icon.svg";var a=document.querySelector('link[rel="apple-touch-icon"]');if(a)a.href="/owner-icon.svg";var mt=document.querySelector('meta[name="apple-mobile-web-app-title"]');if(mt)mt.setAttribute("content",t);}catch(e){}})();`,
+          }}
+        />
       </head>
       <body>
         {children}

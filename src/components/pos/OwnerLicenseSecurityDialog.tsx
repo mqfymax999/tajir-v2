@@ -105,7 +105,7 @@ export function OwnerLicenseSecurityDialog({
 
   async function handleDeactivate() {
     setDeactivating(true);
-    const result = await deactivateLicense();
+    const result = await deactivateLicense(licenseKey);
     setDeactivating(false);
     if (!result.ok) {
       toast.error(result.error);

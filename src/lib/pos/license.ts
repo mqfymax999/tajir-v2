@@ -215,14 +215,15 @@ export function resetActivation(message = ""): void {
   emit();
 }
 
-export async function deactivateLicense(): Promise<Result> {
+export async function deactivateLicense(overrideKey?: string): Promise<Result> {
   const current = read();
-  if (!current.licenseKey) {
+  const key = (overrideKey ?? "").trim() || current.licenseKey;
+  if (!key) {
     resetActivation();
     return { ok: true };
   }
   try {
-    const result = await requestLicense("deactivate", current.licenseKey, current.deviceId);
+    const result = await requestLicense("deactivate", key, current.deviceId);
     if (!result.valid && result.message) {
       return { ok: false, error: result.message };
     }
