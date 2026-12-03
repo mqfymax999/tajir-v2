@@ -191,6 +191,49 @@ function RootComponent() {
   }, []);
   const location = useLocation();
   const ownerMode = useSyncExternalStore(subscribeOwnerMode, getOwnerMode, getServerOwnerMode);
+  const { settings } = usePosState();
+  const isOwner = ownerMode || new URLSearchParams(location.searchStr).get("mode") === "owner";
+
+  useEffect(() => {
+    const cleanStoreName = settings?.storeName?.trim() || "المتجر";
+    const dynamicTitle = isOwner ? `إدارة - ${cleanStoreName}` : cleanStoreName;
+    document.title = dynamicTitle;
+
+    const appleTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+    if (appleTitle) appleTitle.setAttribute("content", dynamicTitle);
+
+    const manifestObj = {
+      name: dynamicTitle,
+      short_name: dynamicTitle,
+      start_url: isOwner ? "/?mode=owner" : "/",
+      display: "standalone",
+      background_color: "#ffffff",
+      theme_color: settings?.colors?.primary || "#1e3160",
+      icons: [
+        {
+          src: `${window.location.origin}/favicon.svg`,
+          sizes: "any",
+          type: "image/svg+xml",
+          purpose: "any maskable",
+        },
+        {
+          src: `${window.location.origin}/apple-touch-icon.png`,
+          sizes: "180x180",
+          type: "image/png",
+          purpose: "any",
+        },
+      ],
+    };
+
+    const blob = new Blob([JSON.stringify(manifestObj)], { type: "application/manifest+json" });
+    const blobUrl = URL.createObjectURL(blob);
+    const manifestLink = document.querySelector('link[rel="manifest"]') as HTMLLinkElement | null;
+    if (manifestLink) {
+      manifestLink.href = blobUrl;
+    }
+    return () => URL.revokeObjectURL(blobUrl);
+  }, [isOwner, settings?.storeName, settings?.colors?.primary]);
+
   const scannerPeer = new URLSearchParams(location.searchStr).get("scanner");
   if (scannerPeer !== null) {
     return (
@@ -200,7 +243,7 @@ function RootComponent() {
       </QueryClientProvider>
     );
   }
-  if (ownerMode || new URLSearchParams(location.searchStr).get("mode") === "owner") {
+  if (isOwner) {
     return (
       <QueryClientProvider client={queryClient}>
         <OwnerApp />
