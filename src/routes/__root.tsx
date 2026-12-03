@@ -4,14 +4,36 @@ import {
   Link,
   createRootRouteWithContext,
   useRouter,
+  useLocation,
   HeadContent,
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { PackagePlus, ScanBarcode, Smartphone } from "lucide-react";
+import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
+import { ActivationGate } from "../components/pos/ActivationGate";
+import { ExchangeRateInput } from "../components/pos/ExchangeRateInput";
+import { SettingsDialog } from "../components/pos/SettingsDialog";
+import { LowStockDialog } from "../components/pos/LowStockDialog";
+import { MobileScannerPage } from "../components/pos/MobileScanner";
+import { OwnerApp } from "../components/pos/OwnerApp";
+import { OwnerMessageDialog, RemoteLockScreen } from "../components/pos/OwnerControlLayer";
+import { ThemeColors } from "../components/pos/ThemeColors";
+import { Toaster } from "../components/ui/sonner";
+import { initializePosSync, pollOwnerControl, usePosState } from "../lib/pos/store";
+import {
+  getOwnerMode,
+  getServerOwnerMode,
+  subscribeOwnerMode,
+} from "../lib/pos/owner-session";
+import "../lib/pos/install";
+import { registerOfflineSupport } from "../lib/pwa-register";
+import { getServerSyncStatus, getSyncStatus, subscribeSync } from "../lib/pos/sync";
+import { Button } from "../components/ui/button";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { toggleFinancialPrivacy, useFinancialPrivacy } from "../lib/pos/privacy";
 
 function NotFoundComponent() {
   return (
@@ -81,21 +103,34 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Lovable App" },
-      { name: "description", content: "Lovable Generated Project" },
-      { name: "author", content: "Lovable" },
-      { property: "og:title", content: "Lovable App" },
-      { property: "og:description", content: "Lovable Generated Project" },
+      { name: "theme-color", content: "#1e3160" },
+      { name: "mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-title", content: "الكاشير" },
+      { title: "نظام الكاشير وإدارة المنتجات" },
+      { name: "description", content: "نظام كاشير وإدارة منتجات لمتجر الهواتف والإلكترونيات." },
+      { property: "og:title", content: "نظام الكاشير وإدارة المنتجات" },
+      {
+        property: "og:description",
+        content: "نظام كاشير وإدارة منتجات لمتجر الهواتف والإلكترونيات.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: "@Lovable" },
     ],
     links: [
       {
         rel: "stylesheet",
         href: appCss,
       },
-      { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
+      { rel: "preconnect", href: "https://fonts.googleapis.com" },
+      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
+      {
+        rel: "stylesheet",
+        href: "https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap",
+      },
     ],
   }),
   shellComponent: RootShell,
@@ -106,7 +141,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="ar" dir="rtl">
       <head>
         <HeadContent />
       </head>
@@ -118,13 +153,145 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
+const navLink =
+  "flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-primary-foreground/80 transition-colors hover:bg-primary-foreground/10";
+const navActive = { className: "bg-primary-foreground !text-primary hover:bg-primary-foreground" };
+
+function PosSyncInitializer() {
+  useEffect(() => {
+    void initializePosSync();
+    const retry = () => {
+      void initializePosSync(true);
+    };
+    window.addEventListener("online", retry);
+    // The owner's remote commands: checked every 30 s, only while this screen is visible.
+    const poll = () => {
+      if (document.visibilityState === "visible") void pollOwnerControl();
+    };
+    const timer = window.setInterval(poll, 30_000);
+    document.addEventListener("visibilitychange", poll);
+    return () => {
+      window.removeEventListener("online", retry);
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", poll);
+    };
+  }, []);
+  return null;
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  useEffect(() => {
+    void registerOfflineSupport();
+  }, []);
+  const location = useLocation();
+  const ownerMode = useSyncExternalStore(subscribeOwnerMode, getOwnerMode, getServerOwnerMode);
+  const scannerPeer = new URLSearchParams(location.searchStr).get("scanner");
+  if (scannerPeer !== null) {
+    return (
+      <QueryClientProvider client={queryClient}>
+        <MobileScannerPage peerId={scannerPeer} />
+        <Toaster dir="rtl" position="top-center" richColors />
+      </QueryClientProvider>
+    );
+  }
+  if (ownerMode || new URLSearchParams(location.searchStr).get("mode") === "owner") {
+    return (
+      <QueryClientProvider client={queryClient}>
+        <OwnerApp />
+        <Toaster dir="rtl" position="top-center" richColors />
+      </QueryClientProvider>
+    );
+  }
+  return <StoreApplication queryClient={queryClient} />;
+}
+
+function StoreApplication({ queryClient }: { queryClient: QueryClient }) {
+  const { settings, control } = usePosState();
+  const { storeName } = settings;
+  const numbersHidden = useFinancialPrivacy();
+  const syncStatus = useSyncExternalStore(subscribeSync, getSyncStatus, getServerSyncStatus);
 
   return (
     <QueryClientProvider client={queryClient}>
-      {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <Outlet />
+      <ActivationGate>
+        <PosSyncInitializer />
+        {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+        <ThemeColors />
+        <OwnerMessageDialog />
+        {control.locked ? (
+          <RemoteLockScreen />
+        ) : (
+        <div className="min-h-screen bg-background">
+          <header className="sticky top-0 z-40 bg-primary text-primary-foreground shadow-md">
+            <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary-foreground/10">
+                  <Smartphone className="size-5" aria-hidden />
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-lg font-bold leading-tight">{storeName}</p>
+                  <p className="text-xs text-primary-foreground/70">نظام الكاشير وإدارة المنتجات</p>
+                  <p role="status" className="text-xs text-primary-foreground/80">
+                    {syncStatus === "loading"
+                      ? "جارٍ جلب بيانات Google Sheets…"
+                      : syncStatus === "syncing"
+                        ? "جارٍ إرسال التغييرات…"
+                        : syncStatus === "synced"
+                          ? "متصل بـ Google Sheets"
+                          : "النسخة المحلية محفوظة — تعذّر الاتصال"}
+                  </p>
+                  {syncStatus === "offline" && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground"
+                      onClick={() => {
+                        void initializePosSync(true);
+                      }}
+                    >
+                      إعادة إرسال التغييرات
+                    </Button>
+                  )}
+                </div>
+              </div>
+              <ExchangeRateInput />
+              <LowStockDialog />
+              <Button
+                type="button"
+                variant="ghost"
+                className="bg-primary-foreground/10 font-bold text-primary-foreground hover:bg-primary-foreground/20 hover:text-primary-foreground"
+                aria-pressed={numbersHidden}
+                onClick={toggleFinancialPrivacy}
+              >
+                {numbersHidden ? "إظهار الأرقام" : "إخفاء الأرقام"}
+              </Button>
+              <SettingsDialog />
+              <nav
+                aria-label="الشاشات"
+                className="flex gap-1 rounded-lg bg-primary-foreground/10 p-1"
+              >
+                <Link
+                  to="/"
+                  activeOptions={{ exact: true }}
+                  className={navLink}
+                  activeProps={navActive}
+                >
+                  <PackagePlus className="size-4" aria-hidden />
+                  المنتجات والباركود
+                </Link>
+                <Link to="/cashier" className={navLink} activeProps={navActive}>
+                  <ScanBarcode className="size-4" aria-hidden />
+                  نقطة البيع
+                </Link>
+              </nav>
+            </div>
+          </header>
+          <Outlet />
+        </div>
+        )}
+      </ActivationGate>
+      <Toaster dir="rtl" position="top-center" richColors />
     </QueryClientProvider>
   );
 }

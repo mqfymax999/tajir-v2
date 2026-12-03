@@ -1,0 +1,104 @@
+{
+  "source": "code-archive",
+  "artifact": "souq-scan-and-sell-main.zip",
+  "capabilities": [
+    {
+      "capability": "code",
+      "source": "TanStack Start v1 + React 19 + Tailwind v4 POS application",
+      "outcome": "migrate",
+      "status": "verified",
+      "next_action": "None"
+    },
+    {
+      "capability": "schema",
+      "source": "none (localStorage + Google Apps Script sync)",
+      "outcome": "none",
+      "status": "not_applicable",
+      "next_action": "No database schema detected"
+    },
+    {
+      "capability": "records",
+      "source": "none (client localStorage + Google Sheets via Apps Script)",
+      "outcome": "preserve",
+      "status": "not_applicable",
+      "next_action": "No record export needed; Google Apps Script endpoints preserved"
+    },
+    {
+      "capability": "auth_identities",
+      "source": "none (device activation license + owner PIN)",
+      "outcome": "preserve",
+      "status": "not_applicable",
+      "next_action": "Preserve existing activation gate and owner PIN flow"
+    },
+    {
+      "capability": "authorization",
+      "source": "local owner PIN + remote lock via Apps Script",
+      "outcome": "preserve",
+      "status": "verified",
+      "next_action": "None"
+    },
+    {
+      "capability": "uploaded_file_bytes",
+      "source": "public PWA icons and manifest",
+      "outcome": "migrate",
+      "status": "verified",
+      "next_action": "None"
+    },
+    {
+      "capability": "external_providers",
+      "source": "Google Apps Script (Sheets sync & license server), PeerJS (mobile scanner), Google Fonts (Cairo)",
+      "outcome": "preserve",
+      "status": "verified",
+      "next_action": "None"
+    },
+    {
+      "capability": "public_endpoints",
+      "source": "none",
+      "outcome": "none",
+      "status": "not_applicable",
+      "next_action": "No server API routes detected"
+    },
+    {
+      "capability": "callbacks",
+      "source": "none",
+      "outcome": "none",
+      "status": "not_applicable",
+      "next_action": "No OAuth callbacks detected"
+    },
+    {
+      "capability": "webhooks",
+      "source": "none",
+      "outcome": "none",
+      "status": "not_applicable",
+      "next_action": "No webhooks detected"
+    },
+    {
+      "capability": "schedules",
+      "source": "client-side 30s owner control poll",
+      "outcome": "preserve",
+      "status": "verified",
+      "next_action": "None"
+    },
+    {
+      "capability": "secrets",
+      "source": "none",
+      "outcome": "none",
+      "status": "not_applicable",
+      "next_action": "No private secrets required"
+    },
+    {
+      "capability": "cutover",
+      "source": "none",
+      "outcome": "none",
+      "status": "not_applicable",
+      "next_action": "No external DNS or webhook cutover required"
+    },
+    {
+      "capability": "verification",
+      "source": "build, Vitest suite, and browser preview",
+      "outcome": "verify",
+      "status": "verified",
+      "next_action": "None"
+    }
+  ]
+}
